@@ -1,0 +1,73 @@
+Week 3 Apriori Analysis Report
+This report presents the latest Market Basket Analysis run using the transaction file with date, time, quantity, and price fields. The revised code applies a data-based basket-size outlier rule, runs Apriori on the remaining bills, and adds time-of-day summaries. The main run used 19,706 bills and produced 1,695 frequent itemsets and 1,418 association rules. The patterns show products that appear together; they do not prove that one product causes another to sell.
+1 Objective
+The project looks for products that often appear on the same retail bill. Market Basket Analysis can help a retailer choose product placements, checkout suggestions, and small cross-sell tests. The time fields add a view of when bills are made so that product ideas and store planning can be compared across the day.
+2 Data and preparation
+The current run uses A1_Updated.csv, a line-level transaction file covering 1 December 2010 to 9 December 2011. The file contains 522,064 source rows. It includes bill number, product name, quantity, date, time, price, customer ID, and country. The time value is stored in a blank-header column between the date and price fields; the code recognizes this position. Customer ID and country are not used in the Apriori analysis or included in the dashboard extract.
+The code keeps positive numeric quantities, removes blank bill or product values, excludes cancellation bills beginning with C, and keeps one presence row for each bill-product pair for Apriori. Quantity is used to screen invalid lines and to report total units by bill. Price is not used to find product associations.
+Cleaning step	Rows removed	Rows remaining
+Source rows	-	522,064
+Blank product names	1,455	520,609
+Missing, nonnumeric, zero, or negative quantities	5,115	515,494
+Cancellation bills	0	515,494
+Repeated bill-product pairs	10,626	504,868
+Statistical outliers removed from Apriori	13,389 bill-product rows	491,479 used
+
+The cleaned file keeps one row per distinct product on a bill. The line-level dashboard extract keeps valid item rows and includes quantity, unit price, and a calculated quantity-times-price field. Treat that calculated field as a source-based line value, not confirmed revenue, until the price meaning and currency are verified.
+3 Basket-size outlier screening
+Basket size means the number of distinct products on a bill. These counts are strongly right-skewed: the median is 15 products, while the mean is about 25.59. Very large bills pull the mean upward. The code therefore applies the modified median absolute deviation (MAD) rule to log1p basket counts, which makes the high tail less influential.
+Rule	Calculated boundary	Bills flagged	Decision
+Mean plus 3 standard deviations	About 165 products	340	Not selected; mean and spread are affected by the long tail.
+Upper IQR fence at 1.5 times IQR	61 products	1,415	Not selected; flags many large but less extreme baskets.
+Modified MAD on log1p counts, score above 3.5	About 582.71 products	20	Selected; robust to skew and flags only the extreme tail.
+
+The 20 flagged bills are excluded from the primary Apriori run, but their item rows stay in the cleaned data, dashboard extract, and Basket_Size_Outlier_Review.csv. A statistical outlier may still be a valid bulk purchase, so the review file should be checked before describing any bill as an error. The highest basket included in the primary run contains 580 distinct products.
+4 Apriori method
+Apriori finds product sets that occur in enough bills. It begins with single products, makes pairs from products that pass the support check, and then makes triples from frequent pairs. Its key shortcut is that a frequent product set must have frequent smaller parts. If a smaller part fails the support limit, the larger set can be skipped.
+Stage	What happens
+1. Count single products	Keep products found in at least 1% of the bills.
+2. Build pairs	Count two-product sets made from frequent single products.
+3. Build triples	Count three-product sets made from frequent pairs, up to the size limit.
+4. Create rules	Turn frequent sets into directional if-then patterns, then keep rules with enough confidence.
+
+Setting or measure	Meaning in this run
+Minimum support: 1%	The product set must occur in at least about 197 of the 19,706 bills.
+Minimum confidence: 30%	At least 30% of bills with the left-side product set must also contain the right-side set.
+Maximum itemset size: 3	The search covers single products, pairs, and triples.
+Support	Share of all bills containing the complete product set.
+Confidence	Share of left-side bills that also contain the right side.
+Lift	Confidence divided by the usual share of bills containing the right-side products. Above 1 means stronger co-occurrence than the baseline.
+
+5 Results
+After screening the 20 outlier bills, Apriori used 19,706 bills, 491,479 distinct bill-product records, and 3,983 products. The run found 1,695 frequent itemsets and produced 1,418 association rules at the selected settings.
+5.1 Frequently purchased products
+Product	Bills containing product	Share of primary bills
+White Hanging Heart T-Light Holder	2,187	11.10%
+Jumbo Bag Red Retrospot	2,049	10.40%
+Regency Cakestand 3 Tier	1,887	9.58%
+Party Bunting	1,644	8.34%
+Lunch Bag Red Retrospot	1,525	7.74%
+
+5.2 Example association rule
+The highest-lift rule is HERB MARKER ROSEMARY -> HERB MARKER THYME. It appears in 207 bills, has 1.05% support, 93.24% confidence, and a lift of 82.40. This is a strong association relative to the products' usual rates, but its support is only 1.05% of all bills. It is best treated as a focused test idea, not a broad sales forecast.
+5.3 Purchases by time of day
+The code assigns each bill to the daypart with the most recorded item-line timestamps. Morning is 06:00-11:59, afternoon is 12:00-16:59, evening is 17:00-20:59, and night is 21:00-05:59. The summary below covers the 19,706 bills used for Apriori; the per-bill Bill_Time_Of_Day.csv also retains the 20 flagged bills for review.
+Daypart	Hours	Bills	Leading product and bill count
+Morning	06:00-11:59	6,868	White Hanging Heart T-Light Holder (692)
+Afternoon	12:00-16:59	8,273	White Hanging Heart T-Light Holder (958)
+Evening	17:00-20:59	571	Regency Cakestand 3 Tier (70)
+Night	21:00-05:59	3,994	White Hanging Heart T-Light Holder (472)
+
+ 
+Figure 1. Bills by time of day in the primary Apriori population
+6 Business recommendations
+• Test a rosemary-and-thyme suggestion for relevant shoppers. Start with a small placement or recommendation test because the rule has high lift but covers only 207 bills.
+• Use the most common products in each time group to guide small placement or online-recommendation tests. The White Hanging Heart T-Light Holder leads in morning, afternoon, and night; Regency Cakestand 3 Tier leads in evening.
+• Plan stock checks and staff coverage around afternoon activity, which has the most bills in this data. Confirm the retailer's opening hours and operating model before making changes based on the night group.
+• Use a holdout group or A/B test. Compare conversion, units per bill, sales value, and margin before deciding whether a recommendation or placement should continue.
+7 Limitations and conclusion
+Apriori describes products that appeared together in the past. It cannot show that a placement, promotion, or recommendation caused a purchase. Low-support rules can have high lift, so both measures should be reviewed together. Daypart boundaries are chosen for this analysis, and the evening group is much smaller than the other groups. Price and calculated line value are not used to rank rules or prove financial benefit.
+The updated analysis meets the Week 3 goal of finding and visualizing co-purchased products and adds a time-of-day view. The results give the retailer testable ideas for product recommendations, placement, and planning, while leaving commercial decisions to a measured pilot.
+8 Files and rerun
+The output folder includes cleaned and analysis transactions, a dashboard extract, bill time and item counts, outlier review, frequent itemsets, association rules, time-of-day summaries and recommendations, a cleaning summary, an analysis summary, and eight charts. For a run with time-of-day results, use A1_Updated.csv or another line-level file with date and time fields. The script selects the Week 1 A1_Updated.csv file by default when that sibling file is present.
+To run the script directly with the time-enabled source: python run_apriori.py --input "path/to/A1_Updated.csv" --output-dir "Output".
